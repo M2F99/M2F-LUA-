@@ -1,0 +1,336 @@
+--[[
+  M2F LUA – نسخة خفيفة ومضمونة
+  (تشتغل على أي Executor)
+]]
+
+-- ════════════════════════════════════════════
+-- 1. الخدمات والمتغيرات الأساسية
+-- ════════════════════════════════════════════
+local player = game.Players.LocalPlayer
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local Camera = workspace.CurrentCamera
+local Mouse = player:GetMouse()
+
+-- ════════════════════════════════════════════
+-- 2. إنشاء الـ ScreenGui (يظهر في الشاشة)
+-- ════════════════════════════════════════════
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "M2F_UI"
+screenGui.Parent = player.PlayerGui
+screenGui.ResetOnSpawn = false   -- مهم عشان متختفيش بعد الموت
+
+-- ════════════════════════════════════════════
+-- 3. الأيقونة (زر دائري يتحرك)
+-- ════════════════════════════════════════════
+local icon = Instance.new("TextButton")
+icon.Size = UDim2.new(0, 45, 0, 45)
+icon.Position = UDim2.new(0, 10, 0, 100)
+icon.BackgroundColor3 = Color3.fromRGB(10, 10, 20)
+icon.BackgroundTransparency = 0.1
+icon.Text = "M"
+icon.TextColor3 = Color3.fromRGB(255, 215, 0)
+icon.TextScaled = true
+icon.Font = Enum.Font.GothamBlack
+icon.Parent = screenGui
+
+-- زوايا دائرية
+local iconCorner = Instance.new("UICorner")
+iconCorner.CornerRadius = UDim.new(1, 0)
+iconCorner.Parent = icon
+
+-- توهج خفيف
+local glow = Instance.new("ImageLabel")
+glow.Size = UDim2.new(1.4, 0, 1.4, 0)
+glow.Position = UDim2.new(-0.2, 0, -0.2, 0)
+glow.BackgroundTransparency = 1
+glow.Image = "rbxassetid://1316042124"
+glow.ImageColor3 = Color3.fromRGB(255, 215, 0)
+glow.ImageTransparency = 0.5
+glow.ZIndex = 0
+glow.Parent = icon
+
+-- جعل الأيقونة قابلة للسحب
+local dragging = false
+local dragStart, startPos
+
+icon.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = icon.Position
+    end
+end)
+
+icon.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        icon.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+-- ════════════════════════════════════════════
+-- 4. القائمة (تظهر عند ضغط الأيقونة)
+-- ════════════════════════════════════════════
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 180, 0, 200)
+mainFrame.Position = UDim2.new(0, 10, 0, 155)
+mainFrame.BackgroundColor3 = Color3.fromRGB(8, 8, 18)
+mainFrame.BackgroundTransparency = 0.1
+mainFrame.Visible = false
+mainFrame.Parent = screenGui
+
+-- خلفية زجاجية
+local glass = Instance.new("ImageLabel")
+glass.Size = UDim2.new(1, 0, 1, 0)
+glass.Position = UDim2.new(0, 0, 0, 0)
+glass.BackgroundTransparency = 1
+glass.Image = "rbxassetid://1316042124"
+glass.ImageColor3 = Color3.fromRGB(255, 255, 255)
+glass.ImageTransparency = 0.93
+glass.Parent = mainFrame
+
+-- زوايا دائرية
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = mainFrame
+
+-- إطار دهبي
+local border = Instance.new("UIStroke")
+border.Color = Color3.fromRGB(255, 215, 0)
+border.Thickness = 1.5
+border.Transparency = 0.3
+border.Parent = mainFrame
+
+-- عنوان القائمة
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 30)
+title.Position = UDim2.new(0, 0, 0, 5)
+title.BackgroundTransparency = 1
+title.Text = "✦ M2F ✦"
+title.TextColor3 = Color3.fromRGB(255, 215, 0)
+title.TextScaled = true
+title.Font = Enum.Font.GothamBlack
+title.Parent = mainFrame
+
+-- ════════════════════════════════════════════
+-- 5. دوال الأزرار (Toggle ON/OFF)
+-- ════════════════════════════════════════════
+local function createToggle(text, yPos, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.85, 0, 0, 28)
+    btn.Position = UDim2.new(0.075, 0, yPos, 0)
+    btn.BackgroundColor3 = Color3.fromRGB(30, 30, 45)
+    btn.BackgroundTransparency = 0.3
+    btn.Text = text .. " OFF"
+    btn.TextColor3 = Color3.fromRGB(200, 200, 200)
+    btn.TextScaled = true
+    btn.Font = Enum.Font.GothamBold
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 6)
+    btnCorner.Parent = btn
+    btn.Parent = mainFrame
+
+    local toggled = false
+    btn.MouseButton1Click:Connect(function()
+        toggled = not toggled
+        btn.Text = text .. (toggled and " ON" or " OFF")
+        btn.BackgroundColor3 = toggled and Color3.fromRGB(0, 200, 80) or Color3.fromRGB(30, 30, 45)
+        btn.TextColor3 = toggled and Color3.fromRGB(0, 255, 150) or Color3.fromRGB(200, 200, 200)
+        callback(toggled)
+    end)
+    return { SetState = function(state)
+        toggled = state
+        btn.Text = text .. (state and " ON" or " OFF")
+        btn.BackgroundColor3 = state and Color3.fromRGB(0, 200, 80) or Color3.fromRGB(30, 30, 45)
+        btn.TextColor3 = state and Color3.fromRGB(0, 255, 150) or Color3.fromRGB(200, 200, 200)
+    end}
+end
+
+-- ════════════════════════════════════════════
+-- 6. وظائف اللعبة (VOID, TP, KICKOUT, SILENT)
+-- ════════════════════════════════════════════
+
+-- متغيرات الحالة
+local voidActive = false
+local voidConn = nil
+
+local tpActive = false
+local tpConn = nil
+
+local aimActive = false
+local aimConn = nil
+local fovCircle = nil
+
+local kickBtnRef = nil
+
+-- ===== VOID SPAM (مبيرجعش) =====
+local function toggleVoid(state)
+    voidActive = state
+    if voidConn then voidConn:Disconnect(); voidConn = nil end
+    if state then
+        voidConn = RunService.Heartbeat:Connect(function()
+            local char = player.Character
+            if not char or not char.PrimaryPart then return end
+            char:SetPrimaryPartCFrame(CFrame.new(
+                math.random(-99999999, 99999999),
+                math.random(100, 99999999),
+                math.random(-99999999, 99999999)
+            ) * CFrame.Angles(math.random(0,6.28), math.random(0,6.28), 0))
+            if char:FindFirstChild("Humanoid") then
+                char.Humanoid.PlatformStand = true
+            end
+        end)
+    end
+end
+
+-- ===== TP (لاصق) =====
+local function toggleTP(state)
+    tpActive = state
+    if tpConn then tpConn:Disconnect(); tpConn = nil end
+    if state then
+        tpConn = RunService.Heartbeat:Connect(function()
+            local myChar = player.Character
+            if not myChar or not myChar.PrimaryPart then return end
+            local target, d = nil, math.huge
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= player and plr.Character and plr.Character.PrimaryPart then
+                    local dist = (plr.Character.PrimaryPart.Position - myChar.PrimaryPart.Position).Magnitude
+                    if dist < d then d = dist; target = plr end
+                end
+            end
+            if target and target.Character and target.Character.PrimaryPart then
+                local tPos = target.Character.PrimaryPart.Position
+                myChar:SetPrimaryPartCFrame(CFrame.new(tPos - target.Character.PrimaryPart.CFrame.LookVector * 0.2, tPos))
+            end
+        end)
+    end
+end
+
+-- ===== KICKOUT =====
+local function toggleKick(state)
+    if state then
+        local target, d = nil, math.huge
+        local myChar = player.Character
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= player and plr.Character and plr.Character.PrimaryPart and myChar and myChar.PrimaryPart then
+                local dist = (plr.Character.PrimaryPart.Position - myChar.PrimaryPart.Position).Magnitude
+                if dist < d then d = dist; target = plr end
+            end
+        end
+        if not target then target = player end
+        if target and target.Character and target.Character.PrimaryPart then
+            local pos = target.Character.PrimaryPart.Position
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= target and plr.Character and plr.Character.PrimaryPart then
+                    plr.Character:SetPrimaryPartCFrame(CFrame.new(pos + Vector3.new(math.random(-5,5),0,math.random(-5,5))))
+                end
+            end
+            if player.Character and player.Character.PrimaryPart then
+                player.Character:SetPrimaryPartCFrame(CFrame.new(pos + Vector3.new(0,0,-2)))
+            end
+        end
+        task.wait(0.5)
+        if kickBtnRef then kickBtnRef.SetState(false) end
+    end
+end
+
+-- ===== SILENT AIM (مظبط) =====
+local function createFOV()
+    if fovCircle then fovCircle:Destroy() end
+    fovCircle = Instance.new("ImageLabel")
+    fovCircle.Size = UDim2.new(0, 140, 0, 140)
+    fovCircle.Position = UDim2.new(0.5, -70, 0.5, -70)
+    fovCircle.BackgroundTransparency = 1
+    fovCircle.Image = "rbxassetid://1316042124"
+    fovCircle.ImageColor3 = Color3.fromRGB(255, 215, 0)
+    fovCircle.ImageTransparency = 0.5
+    fovCircle.ZIndex = 999
+    fovCircle.Parent = screenGui
+end
+
+local function removeFOV()
+    if fovCircle then fovCircle:Destroy(); fovCircle = nil end
+end
+
+local function getClosestInFOV()
+    local myChar = player.Character
+    if not myChar or not myChar.PrimaryPart then return nil end
+    local target, bestDist = nil, math.huge
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= player and plr.Character and plr.Character.PrimaryPart then
+            local pos = plr.Character.PrimaryPart.Position
+            local screenPos, onScreen = Camera:WorldToScreenPoint(pos)
+            if onScreen then
+                local center = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+                local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+                if dist < 70 then
+                    local realDist = (pos - myChar.PrimaryPart.Position).Magnitude
+                    if realDist < bestDist then bestDist = realDist; target = plr end
+                end
+            end
+        end
+    end
+    return target
+end
+
+local function toggleAim(state)
+    aimActive = state
+    if aimConn then aimConn:Disconnect(); aimConn = nil end
+    if state then
+        createFOV()
+        aimConn = RunService.Heartbeat:Connect(function()
+            if not player.Character then return end
+            local target = getClosestInFOV()
+            if target and target.Character and target.Character.PrimaryPart then
+                local targetPos = target.Character.PrimaryPart.Position
+                Mouse.Hit = CFrame.new(Mouse.Hit.Position, targetPos)
+            end
+        end)
+    else
+        removeFOV()
+    end
+end
+
+-- ════════════════════════════════════════════
+-- 7. إضافة الأزرار في القائمة
+-- ════════════════════════════════════════════
+createToggle("VOID", 0.13, toggleVoid)
+createToggle("TP", 0.30, toggleTP)
+kickBtnRef = createToggle("KICK", 0.47, toggleKick)
+createToggle("AIM", 0.64, toggleAim)
+
+-- ════════════════════════════════════════════
+-- 8. إعادة التشغيل التلقائي بعد الموت
+-- ════════════════════════════════════════════
+local function onCharacterAdded(char)
+    if voidActive then toggleVoid(false); task.wait(0.1); toggleVoid(true) end
+    if tpActive then toggleTP(false); task.wait(0.1); toggleTP(true) end
+    if aimActive then toggleAim(false); task.wait(0.1); toggleAim(true) end
+end
+
+player.CharacterAdded:Connect(onCharacterAdded)
+
+-- تشغيل أول مرة
+task.wait(0.5)
+if player.Character then
+    onCharacterAdded(player.Character)
+end
+
+-- ════════════════════════════════════════════
+-- 9. فتح وإغلاق القائمة عند ضغط الأيقونة
+-- ════════════════════════════════════════════
+icon.MouseButton1Click:Connect(function()
+    mainFrame.Visible = not mainFrame.Visible
+end)
+
+print("✅ M2F LUA - النسخة المضمونة (خفيفة وسريعة)!")
+print("🔥 الأيقونة M تفتح القائمة")
